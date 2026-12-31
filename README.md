@@ -59,3 +59,8 @@ To return to normal RF operation, open the Wi-Fi configuration page, disable **S
 ## Use the T8L as a simulator controller
 
 To use the controller with a flight simulator, download and set up the [ELRS Crossfire WiFi Joystick for Windows](https://github.com/juricabi/ELRS-Crossfire-WiFi-Joystick-Windows) and [vJoy](https://github.com/BrunnerInnovation/vJoy/releases). Follow the installation and connection instructions in the joystick project's README. Both the Windows bridge and vJoy are required to make the T8L controller available to simulators as a joystick.
+
+
+
+## Warning
+This Might cause issues with your drone, i haven't tested it yet.
