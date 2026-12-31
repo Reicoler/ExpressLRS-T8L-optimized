@@ -22,39 +22,31 @@ constexpr auto SBUS_CALLBACK_INTERVAL_MS = 9;
 
 uint32_t SerialSBUS::sendRCFrame(bool frameAvailable, bool frameMissed, uint32_t *channelData)
 {
-    const bool effectivelyFailsafed = failsafe || !connectionHasModelMatch || !teamraceHasModelMatch;
-    if (effectivelyFailsafed)
+    static auto sendPackets = false;
+    bool effectivelyFailsafed = failsafe || (!connectionHasModelMatch) || (!teamraceHasModelMatch);
+    if ((effectivelyFailsafed && config.GetFailsafeMode() == FAILSAFE_NO_PULSES) || (!sendPackets && connectionState != connected))
     {
-        // Without a position to hold, send nothing so the flight controller sees no receiver
-        if (config.GetFailsafeMode() == FAILSAFE_NO_PULSES || !hasHeldChannels)
-        {
-            return UNCONNECTED_CALLBACK_INTERVAL_MS;
-        }
+        return UNCONNECTED_CALLBACK_INTERVAL_MS;
     }
-    else if (!frameAvailable && !frameMissed)
+    sendPackets = true;
+
+    if ((!frameAvailable && !frameMissed && !effectivelyFailsafed) || _outputPort->availableForWrite() < 25)
     {
         return DURATION_IMMEDIATELY;
-    }
-
-    if (_outputPort->availableForWrite() < 25)
-    {
-        return DURATION_IMMEDIATELY;
-    }
-
-    if (effectivelyFailsafed)
-    {
-        channelData = heldChannels;
-    }
-    else
-    {
-        memcpy(heldChannels, channelData, sizeof(heldChannels));
-        hasHeldChannels = true;
     }
 
     // TODO: if failsafeMode == FAILSAFE_SET_POSITION then we use the set positions rather than the last values
     crsf_channels_s PackedRCdataOut;
 
-    if (djiRsPro)
+#if defined(PLATFORM_ESP32)
+    extern Stream* serial_protocol_tx;
+    extern Stream* serial1_protocol_tx;
+
+    if (((config.GetSerialProtocol() == PROTOCOL_DJI_RS_PRO) && streamOut == serial_protocol_tx)||
+        ((config.GetSerial1Protocol() == PROTOCOL_SERIAL1_DJI_RS_PRO) && streamOut == serial1_protocol_tx))
+#else
+    if (config.GetSerialProtocol() == PROTOCOL_DJI_RS_PRO)
+#endif
     {
         PackedRCdataOut.ch0 = fmap(channelData[0], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX);
         PackedRCdataOut.ch1 = fmap(channelData[1], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX);
@@ -62,7 +54,7 @@ uint32_t SerialSBUS::sendRCFrame(bool frameAvailable, bool frameMissed, uint32_t
         PackedRCdataOut.ch3 = fmap(channelData[3], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX);
         PackedRCdataOut.ch4 = fmap(channelData[5], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX); // Record start/stop and photo
         PackedRCdataOut.ch5 = fmap(channelData[6], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX); // Mode
-        PackedRCdataOut.ch6 = fmap(channelData[7], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_RCS_MIN, US_CHANNEL_VALUE_DJI_RCS_MAX); // Recenter and Selfie
+        PackedRCdataOut.ch6 = fmap(channelData[7], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_RCS_MIN, US_CHANNEL_VALUE_DJI_RCS_MIN); // Recenter and Selfie
         PackedRCdataOut.ch7 = fmap(channelData[8], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX);
         PackedRCdataOut.ch8 = fmap(channelData[9], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX);
         PackedRCdataOut.ch9 = fmap(channelData[10], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, US_CHANNEL_VALUE_DJI_MIN, US_CHANNEL_VALUE_DJI_MAX);

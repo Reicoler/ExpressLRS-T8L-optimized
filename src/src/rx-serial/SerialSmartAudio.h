@@ -2,13 +2,11 @@
 
 #include "SerialIO.h"
 #include "CRSFRouter.h"
-#include "HalfDuplex.h"
 #include "device.h"
 
 class SerialSmartAudio final : public SerialIO, public CRSFConnector {
 public:
-    // halfDuplexPin: the TX pin of UART uartNum, used for both directions
-    SerialSmartAudio(Stream &out, Stream &in, int8_t halfDuplexPin, uint8_t uartNum);
+    SerialSmartAudio(Stream &out, Stream &in, int8_t serial1TXpin);
     ~SerialSmartAudio() override;
 
     void sendQueuedData(uint32_t maxBytesToSend) override;
@@ -18,7 +16,11 @@ public:
 
 private:
     void processBytes(uint8_t *bytes, uint16_t size) override {};
+    void setTXMode() const;
+    void setRXMode() const;
 #if defined(PLATFORM_ESP32)
-    HalfDuplex halfDuplex;
+    int8_t halfDuplexPin;
+    uint8_t UTXDoutIdx;
+    uint8_t URXDinIdx;
 #endif
 };

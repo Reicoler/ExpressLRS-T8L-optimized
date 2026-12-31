@@ -7,12 +7,10 @@
 
 #if defined(RADIO_SX127X)
 #include "SX127xDriver.h"
-#elif defined(RADIO_SX128X)
-#include "SX1280Driver.h"
 #elif defined(RADIO_LR1121)
 #include "LR1121Driver.h"
-#elif defined(RADIO_LR2021)
-#include "LR2021Driver.h"
+#elif defined(RADIO_SX128X)
+#include "SX1280Driver.h"
 #else
 #error "Radio configuration is not valid!"
 #endif
@@ -161,7 +159,7 @@ typedef struct expresslrs_mod_settings_s
     uint8_t sf;
     uint8_t cr;
     uint8_t PreambleLen;
-#if defined(RADIO_LR1121) || defined(RADIO_LR2021)
+#if defined(RADIO_LR1121)
     uint8_t bw2;
     uint8_t sf2;
     uint8_t cr2;
@@ -205,11 +203,8 @@ enum eServoOutputMode : uint8_t
     somSCL,         // 11: I2C clock signal
     somSDA,         // 12: I2C data line
     somPwm,         // 13: true PWM mode (NOT SUPPORTED)
-    somSerial1RX,   // 14: secondary Serial RX (Serial2, UART1)
-    somSerial1TX,   // 15: secondary Serial TX (Serial2, UART1)
-    // Modes from 16 on need the fifth mode bit (rx_config_pwm_t modeHigh)
-    somSerial2RX,   // 16: tertiary Serial RX (Serial3, UART2)
-    somSerial2TX,   // 17: tertiary Serial TX (Serial3, UART2)
+    somSerial1RX,   // 14: secondary Serial RX
+    somSerial1TX,   // 15: secondary Serial TX
 };
 
 enum eServoOutputFailsafeMode : uint8_t
@@ -221,7 +216,6 @@ enum eServoOutputFailsafeMode : uint8_t
 
 enum eSerialProtocol : uint8_t
 {
-    // Values are persisted in rx_config_t; append new protocols only.
     PROTOCOL_CRSF,
     PROTOCOL_INVERTED_CRSF,
     PROTOCOL_SBUS,
@@ -231,15 +225,12 @@ enum eSerialProtocol : uint8_t
     PROTOCOL_HOTT_TLM,
     PROTOCOL_MAVLINK,
     PROTOCOL_MSP_DISPLAYPORT,
-    PROTOCOL_GPS,
-    PROTOCOL_SCORPION_TLM
+    PROTOCOL_GPS
 };
 
 #if defined(PLATFORM_ESP32)
-// Protocols of the secondary serial ports (Serial2 and Serial3)
 enum eSerial1Protocol : uint8_t
 {
-    // Values are persisted in rx_config_t; append new protocols only.
     PROTOCOL_SERIAL1_OFF,
     PROTOCOL_SERIAL1_CRSF,
     PROTOCOL_SERIAL1_INVERTED_CRSF,
@@ -251,8 +242,7 @@ enum eSerial1Protocol : uint8_t
     PROTOCOL_SERIAL1_TRAMP,
     PROTOCOL_SERIAL1_SMARTAUDIO,
     PROTOCOL_SERIAL1_MSP_DISPLAYPORT,
-    PROTOCOL_SERIAL1_GPS,
-    PROTOCOL_SERIAL1_SCORPION_TLM
+    PROTOCOL_SERIAL1_GPS
 };
 #endif
 
@@ -287,12 +277,6 @@ enum eAuxChannels : uint8_t
 
 extern SX127xDriver Radio;
 
-#elif defined(RADIO_SX128X)
-#define RATE_MAX 10     // 2xFLRC + 2xDVDA + 4xLoRa + 2xFullRes
-#define RATE_BINDING RATE_LORA_2G4_50HZ
-
-extern SX1280Driver Radio;
-
 #elif defined(RADIO_LR1121)
 #define RATE_MAX 20
 #define RATE_BINDING RATE_LORA_900_50HZ
@@ -300,13 +284,11 @@ extern SX1280Driver Radio;
 
 extern LR1121Driver Radio;
 
-#elif defined(RADIO_LR2021)
-#define RATE_MAX 24
-#define RATE_BINDING RATE_LORA_900_50HZ
-#define RATE_DUALBAND_BINDING RATE_LORA_2G4_50HZ
+#elif defined(RADIO_SX128X)
+#define RATE_MAX 10     // 2xFLRC + 2xDVDA + 4xLoRa + 2xFullRes
+#define RATE_BINDING RATE_LORA_2G4_50HZ
 
-extern LR2021Driver Radio;
-
+extern SX1280Driver Radio;
 #endif
 #endif // UNIT_TEST
 
@@ -341,7 +323,7 @@ extern bool crsfBaroSensorDetected;
 void ChannelDataReset();
 bool isDualRadio();
 
-#if defined(RADIO_LR1121) || defined(RADIO_LR2021)
+#if defined(RADIO_LR1121)
 bool isSupportedRFRate(uint8_t index);
 #else
 inline bool isSupportedRFRate(uint8_t index) { return true; }

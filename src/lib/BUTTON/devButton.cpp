@@ -4,10 +4,10 @@
 #include "button.h"
 #include "config.h"
 #include "helpers.h"
+#include "handset.h"
 
 static Button button1;
 static Button button2;
-static bool button1Released;
 
 // only check every second if the device is in-use, i.e. RX connected, or TX is armed
 static constexpr int MS_IN_USE = 1000;
@@ -32,11 +32,6 @@ void registerButtonFunction(action_e action, ButtonAction_fn function)
     actions[action] = function;
 }
 
-void buttonReleasePin()
-{
-    button1Released = true;
-}
-
 size_t button_GetActionCnt()
 {
 #if defined(TARGET_RX)
@@ -54,9 +49,7 @@ static void handlePress(uint8_t button, bool longPress, uint8_t count)
 #endif
     for (unsigned i=0 ; i<button_GetActionCnt() ; i++)
     {
-        // the action is 4 bits in the config (settable via WiFi import), but only ACTION_LAST functions exist
-        if (button_actions[i].action != ACTION_NONE && button_actions[i].action < ACTION_LAST
-            && button_actions[i].pressType == longPress && button_actions[i].count == count-1)
+        if (button_actions[i].action != ACTION_NONE && button_actions[i].pressType == longPress && button_actions[i].count == count-1)
         {
             if (actions[button_actions[i].action])
             {
@@ -108,7 +101,7 @@ static int event()
 static int timeout()
 {
     int timeout = DURATION_NEVER;
-    if (GPIO_PIN_BUTTON != UNDEF_PIN && !button1Released)
+    if (GPIO_PIN_BUTTON != UNDEF_PIN)
     {
         timeout = button1.update();
     }

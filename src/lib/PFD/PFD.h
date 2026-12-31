@@ -1,5 +1,7 @@
 #pragma once
-#include "targets.h"
+#include <Arduino.h>
+#include <stdio.h>
+#include "../../src/include/targets.h"
 
 class PFD
 {

@@ -38,16 +38,7 @@ const char *Display::main_menu_strings[][2] = {
     {"VRX", "WIFI"},
 };
 
-#if defined(RADIO_SX127X)
-static const char *rate_string[] = {
-    "200Hz",
-    "100 Full",
-    "100Hz",
-    "50Hz",
-    "25Hz",
-    "D50Hz"
-};
-#elif defined(RADIO_SX128X)
+#if defined(RADIO_SX128X)
 const char *rate_string[] = {
     "F1000Hz",
     "F500Hz",
@@ -71,11 +62,11 @@ static const char *rate_string[] = {
     "100Hz",
     "50Hz",
     "25Hz",
-    "D50Hz",
+    "D50",
     // 2.4
-    "K1000Hz",
-    "DK500Hz",
-    "DK250Hz",
+    "K1000",
+    "DK500",
+    "DK250",
     "500Hz",
     "333Full",
     "250Hz",
@@ -86,35 +77,14 @@ static const char *rate_string[] = {
     "X150Hz",
     "X100Full"
 };
-#elif defined(RADIO_LR2021)
+#else
 static const char *rate_string[] = {
-    // 900
-    "K1000Full",
-    "250Hz",
-    "200Full",
     "200Hz",
-    "100Full",
+    "100 Full",
     "100Hz",
     "50Hz",
     "25Hz",
-    "D50Hz",
-    // 2.4
-    "F1000Hz",
-    "F500Hz",
-    "D500Hz",
-    "D250Hz",
-    "K1000Hz",
-    "DK500Hz",
-    "DK250Hz",
-    "500Hz",
-    "333Full",
-    "250Hz",
-    "150Hz",
-    "100Full",
-    "50Hz",
-    // Dual
-    "X150Hz",
-    "X100Full"
+    "D50Hz"
 };
 #endif
 

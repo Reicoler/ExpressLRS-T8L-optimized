@@ -69,6 +69,12 @@ void saveOptions(Stream &stream, bool customised)
     {
         doc["wifi-on-interval"] = firmwareOptions.wifi_auto_on_interval / 1000;
     }
+#if defined(TARGET_TX)
+    if (firmwareOptions.wifi_start_on_boot)
+    {
+        doc["wifi-start-on-boot"] = true;
+    }
+#endif
     if (firmwareOptions.home_wifi_ssid[0])
     {
         doc["wifi-ssid"] = firmwareOptions.home_wifi_ssid;
@@ -175,10 +181,11 @@ static void options_LoadFromFlashOrFile(EspFlashStream &strmFlash)
         firmwareOptions.hasUID = false;
     }
     int32_t wifiInterval = doc["wifi-on-interval"] | -1;
-    firmwareOptions.wifi_auto_on_interval = wifiInterval < 0 ? -1 : wifiInterval * 1000;
+    firmwareOptions.wifi_auto_on_interval = wifiInterval == -1 ? -1 : wifiInterval * 1000;
     strlcpy(firmwareOptions.home_wifi_ssid, doc["wifi-ssid"] | "", sizeof(firmwareOptions.home_wifi_ssid));
     strlcpy(firmwareOptions.home_wifi_password, doc["wifi-password"] | "", sizeof(firmwareOptions.home_wifi_password));
     #if defined(TARGET_TX)
+    firmwareOptions.wifi_start_on_boot = doc["wifi-start-on-boot"] | false;
     firmwareOptions.tlm_report_interval = doc["tlm-interval"] | 240U;
     firmwareOptions.fan_min_runtime = doc["fan-runtime"] | 30U;
     firmwareOptions.unlock_higher_power = doc["unlock-higher-power"] | false;

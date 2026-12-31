@@ -1,6 +1,6 @@
 import {html, LitElement} from "lit"
 import {customElement} from "lit/decorators.js"
-import {elrsState, formatBand, formatWifiRssi, hardwareIssue, hardwareUndefined} from "../utils/state.js"
+import {elrsState, formatBand, formatWifiRssi} from "../utils/state.js"
 import {SERIAL_OPTIONS1} from '../utils/globals.js'
 
 @customElement('info-panel')
@@ -12,7 +12,6 @@ class InfoPanel extends LitElement {
     render() {
         return html`
             <div class="mui-panel mui--text-title">Information</div>
-            ${hardwareIssue() ? html`<div class="mui-panel error-bg">${hardwareUndefined() ? 'Hardware definition was not found.' : 'Radio chip was not detected.'} <a href="#hardware">Open Hardware Layout</a> to correct it, then reboot.</div>` : ''}
             <div class="mui-panel">
                 <table class="mui-table mui-table--bordered">
                     <tbody>
@@ -29,7 +28,7 @@ class InfoPanel extends LitElement {
                     </tbody>
                 </table>
             </div>
-            ${this._hasCustomSettings() && !hardwareIssue() ? html`
+            ${this._hasCustomSettings() ? html`
                 <div class="mui-panel">
                     <div class="mui--text-title">Custom Settings Detected</div>
                     <br>
@@ -39,7 +38,7 @@ class InfoPanel extends LitElement {
                                 html`<tr><td><b>Airport Mode</b></td><td>Enabled</td></tr>`
                                 : ''}
                         ${elrsState.options['wifi-on-interval'] !== 60 ?
-                                html`<tr><td><b>Wifi Auto-on Interval</b></td><td>${elrsState.options['wifi-on-interval'] === undefined || elrsState.options['wifi-on-interval'] < 0 ? 'Disabled' : elrsState.options['wifi-on-interval']}</td></tr>`
+                                html`<tr><td><b>Wifi Auto-on Interval</b></td><td>${elrsState.options['wifi-on-interval']}</td></tr>`
                                 : ''}
                         <!-- FEATURE: NOT IS_TX -->
                         ${elrsState.options['lock-on-first-connection'] !== true ?

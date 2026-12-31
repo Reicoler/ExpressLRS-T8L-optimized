@@ -2,6 +2,10 @@
 
 #include "freqTable.h"
 #include "msptypes.h"
+#if defined(PLATFORM_ESP32)
+#include <hal/uart_ll.h>
+#endif
+
 #define SMARTAUDIO_MAX_FRAME_SIZE 32
 #define SMARTAUDIO_HEADER_DUMMY 0x00 // Page 2: "The SmartAudio line needs to be low before a frame is sent. If the host MCU can’t handle this, it can be done by sending a 0x00 dummy byte in front of the actual frame."
 #define SMARTAUDIO_HEADER_1 0xAA
@@ -15,24 +19,38 @@
 
 GENERIC_CRC8 crc(SMARTAUDIO_CRC_POLY);
 
-SerialSmartAudio::SerialSmartAudio(Stream &out, Stream &in, int8_t halfDuplexPin, uint8_t uartNum)
-    : SerialIO(&out, &in)
-#if defined(PLATFORM_ESP32)
-    , halfDuplex(halfDuplexPin, uartNum)
-#endif
+SerialSmartAudio::SerialSmartAudio(Stream &out, Stream &in, int8_t serial1TXpin) : SerialIO(&out, &in)
 {
 #if defined(PLATFORM_ESP32)
-    halfDuplex.setRX();
-#else
-    (void)halfDuplexPin;
-    (void)uartNum;
+    // we are on UART1, use Serial1 TX assigned pin for half-duplex
+    UTXDoutIdx = U1TXD_OUT_IDX;
+    URXDinIdx = U1RXD_IN_IDX;
+    halfDuplexPin = serial1TXpin;
 #endif
+    setRXMode();
     crsfRouter.addConnector(this);
 }
 
 SerialSmartAudio::~SerialSmartAudio()
 {
     crsfRouter.removeConnector(this);
+}
+
+void SerialSmartAudio::setTXMode() const
+{
+#if defined(PLATFORM_ESP32)
+    pinMode(halfDuplexPin, OUTPUT);                                 // set half-duplex GPIO to OUTPUT
+    digitalWrite(halfDuplexPin, HIGH);                              // set half-duplex GPIO to high level
+    pinMatrixOutAttach(halfDuplexPin, UTXDoutIdx, false, false);    // attach GPIO as output of UART TX
+#endif
+}
+
+void SerialSmartAudio::setRXMode() const
+{
+#if defined(PLATFORM_ESP32)
+    pinMode(halfDuplexPin, INPUT_PULLUP);                           // set half-duplex GPIO to INPUT
+    pinMatrixInAttach(halfDuplexPin, URXDinIdx, false);             // attach half-duplex GPIO as input to UART RX
+#endif
 }
 
 void SerialSmartAudio::sendQueuedData(uint32_t maxBytesToSend)
@@ -47,26 +65,20 @@ void SerialSmartAudio::sendQueuedData(uint32_t maxBytesToSend)
         uint8_t frame[frameSize];
         _fifo.popBytes(frame, frameSize);
         _fifo.unlock();
-        halfDuplex.setTX();
+        setTXMode();
         _outputPort->write(frame, frameSize);
         bytesWritten += frameSize;
         lastSendTime = millis();
     }
-    if (halfDuplex.isTxIdle())
+    if (uart_ll_is_tx_idle(UART_LL_GET_HW(1)))
     {
-        halfDuplex.setRX();
+        setRXMode();
     }
 #endif
 }
 
 void SerialSmartAudio::forwardMessage(const crsf_header_t *message)
 {
-    // Only act on MSP wrapped in CRSF. Every other frame from the FC (attitude, GPS, ...)
-    // also lands here via the router broadcast and must not be parsed as a VTX command.
-    if (message->type != CRSF_FRAMETYPE_MSP_WRITE)
-    {
-        return;
-    }
     auto data = (uint8_t *)message;
     // What we're handed here is MSP wrapped in CRSF, so our offsets are thrown off
     uint8_t innerLength = data[6];

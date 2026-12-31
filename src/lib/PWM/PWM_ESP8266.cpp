@@ -9,18 +9,15 @@
 
 static uint16_t refreshInterval[MAX_PWM_CHANNELS] = {0};
 static int8_t pwm_gpio[MAX_PWM_CHANNELS] = {-1};
-static pwm_polarity_t pwm_polarity[MAX_PWM_CHANNELS] = {PWM_POLARITY_NORMAL};
 
-pwm_channel_t PWMController::allocate(uint8_t pin, uint32_t frequency, pwm_polarity_t polarity)
+pwm_channel_t PWMController::allocate(uint8_t pin, uint32_t frequency)
 {
     for(int channel=0 ; channel<MAX_PWM_CHANNELS ; channel++)
     {
         if (refreshInterval[channel] == 0)
         {
             pwm_gpio[channel] = pin;
-            pwm_polarity[channel] = polarity;
             refreshInterval[channel] = 1000000U / frequency;
-            digitalWrite(pin, polarity == PWM_POLARITY_INVERTED ? HIGH : LOW);
             pinMode(pin, OUTPUT);
             return channel;
         }
@@ -32,7 +29,7 @@ void PWMController::release(pwm_channel_t channel)
 {
     int8_t pin = pwm_gpio[channel];
     stopWaveform8266(pin);
-    digitalWrite(pin, pwm_polarity[channel] == PWM_POLARITY_INVERTED ? HIGH : LOW);
+    digitalWrite(pin, LOW);
     refreshInterval[channel] = 0;
     pwm_gpio[channel] = -1;
 }
@@ -46,21 +43,13 @@ void PWMController::setDuty(pwm_channel_t channel, uint16_t duty)
 void PWMController::setMicroseconds(pwm_channel_t channel, uint16_t microseconds)
 {
     int8_t pin = pwm_gpio[channel];
-    const bool inverted = pwm_polarity[channel] != PWM_POLARITY_NORMAL;
-    if (microseconds == 0)
+    if (microseconds == 0 || microseconds==refreshInterval[channel])
     {
         stopWaveform8266(pin);
-        digitalWrite(pin, pwm_polarity[channel] == PWM_POLARITY_INVERTED ? HIGH : LOW);
+        digitalWrite(pin, microseconds == 0 ? LOW : HIGH);
         return;
     }
-    if (microseconds == refreshInterval[channel])
-    {
-        stopWaveform8266(pin);
-        digitalWrite(pin, inverted ? LOW : HIGH);
-        return;
-    }
-    const uint16_t rest = refreshInterval[channel] - microseconds;
-    startWaveform8266(pin, inverted ? rest : microseconds, inverted ? microseconds : rest);
+    startWaveform8266(pin, microseconds, refreshInterval[channel] - microseconds);
 }
 
 void PWMController::feedWatchdog()

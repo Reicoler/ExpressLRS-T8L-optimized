@@ -1,14 +1,17 @@
 #include "device.h"
-
 #include "wifiJoystick.h"
 
-#if defined(TARGET_TX) && defined(PLATFORM_ESP32)
+#if defined(TARGET_TX)
 
 #include "handset.h"
 #include "crsf_protocol.h"
 #include "hwTimer.h"
 #include "options.h"
+#if defined(PLATFORM_ESP32)
 #include <WiFi.h>
+#else
+#include <ESP8266WiFi.h>
+#endif
 #include <WiFiUdp.h>
 
 #if defined(RADIO_SX127X)
@@ -22,6 +25,8 @@ IPAddress WifiJoystick::remoteIP;
 uint8_t WifiJoystick::channelCount = JOYSTICK_DEFAULT_CHANNEL_COUNT;
 bool WifiJoystick::active = false;
 uint8_t WifiJoystick::failedCount = 0;
+
+static volatile bool hasNewData = false;
 
 static inline uint16_t htole16(uint16_t val)
 {
@@ -44,6 +49,7 @@ void WifiJoystick::StartJoystickService()
 void WifiJoystick::StopJoystickService()
 {
     active = false;
+    hasNewData = false;
     if (udp)
     {
         udp->stop();
@@ -60,19 +66,16 @@ void WifiJoystick::StartSending(const IPAddress& ip, int32_t updateInterval, uin
         return;
     }
 
-    // RF should already be shut down if in wifi mode
-    // Adjust the timer to run at the requested interval
-    // with a hard lower limit of 1000Hz
-    if (updateInterval == 0 || updateInterval < 1000)
+    // Clamp to max 250Hz (4000us) on ESP8285 so WiFi stack doesn't choke
+    if (updateInterval == 0 || updateInterval < 4000)
     {
-        updateInterval = JOYSTICK_DEFAULT_UPDATE_INTERVAL;
+        updateInterval = 4000;
     }
     hwTimer::updateInterval(updateInterval);
     handset->setPacketInterval(updateInterval);
 
     handset->setRCDataCallback(UpdateValues);
 
-    // Channel Count
     if (newChannelCount == 0)
     {
         newChannelCount = JOYSTICK_DEFAULT_CHANNEL_COUNT;
@@ -87,16 +90,46 @@ void WifiJoystick::StartSending(const IPAddress& ip, int32_t updateInterval, uin
     failedCount = 0;
 }
 
-
 void WifiJoystick::Loop(unsigned long now)
 {
     static unsigned long last = 0;
-    if (!udp || active)
+    if (!udp)
     {
        return;
     }
 
-    // Advertise the existance of the server via broadcast
+    // Send queued RC packet safely from main loop instead of ISR
+    if (active && hasNewData)
+    {
+        hasNewData = false;
+        udp->beginPacket(remoteIP, JOYSTICK_PORT);
+        udp->write(WifiJoystick::FRAME_CHANNELS);
+        udp->write(channelCount);
+        for (uint8_t i = 0; i < channelCount; i++)
+        {
+            uint16_t channel = htole16(map(
+                constrain(ChannelData[i], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX),
+                          CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, 0, 0x7fff));
+            udp->write((uint8_t*)&channel, 2);
+        }
+
+        if (udp->endPacket() == 0)
+        {
+            failedCount++;
+            active = failedCount < JOYSTICK_MAX_SEND_ERROR_COUNT;
+        }
+        else {
+            failedCount = 0;
+        }
+        return;
+    }
+
+    if (active)
+    {
+        return;
+    }
+
+    // Advertise the existence of the server via broadcast
     constexpr unsigned BROADCAST_INTERVAL = 5000U;
     if (now - last > BROADCAST_INTERVAL)
     {
@@ -109,7 +142,7 @@ void WifiJoystick::Loop(unsigned long now)
             uint8_t name_len;   // length of the device name that follows
             char name[0];       // device name
         } PACKED eua = {
-            .magic = htobe32(0x454C5253), // always big-endian so ELRS is in order
+            .magic = htobe32(0x454C5253),
             .version = JOYSTICK_VERSION,
             .port = htole16(JOYSTICK_PORT),
             .name_len = (uint8_t)strlen(device_name)
@@ -124,30 +157,9 @@ void WifiJoystick::Loop(unsigned long now)
 
 void WifiJoystick::UpdateValues()
 {
-    if (!udp || !active)
+    if (udp && active)
     {
-        return;
-    }
-
-    udp->beginPacket(remoteIP, JOYSTICK_PORT);
-    udp->write(WifiJoystick::FRAME_CHANNELS);
-    udp->write(channelCount);
-    for (uint8_t i = 0; i < channelCount; i++)
-    {
-        uint16_t channel = htole16(map(
-            constrain(ChannelData[i], CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX),
-                      CRSF_CHANNEL_VALUE_STD_MIN, CRSF_CHANNEL_VALUE_STD_MAX, 0, 0x7fff));
-        udp->write((uint8_t*)&channel, 2);
-    }
-
-    // check if sending failed, don't stop sending after the first error since transient errors can happen
-    if (udp->endPacket() == 0)
-    {
-        failedCount++;
-        active = failedCount < JOYSTICK_MAX_SEND_ERROR_COUNT;
-    }
-    else {
-        failedCount = 0;
+        hasNewData = true;
     }
 }
 

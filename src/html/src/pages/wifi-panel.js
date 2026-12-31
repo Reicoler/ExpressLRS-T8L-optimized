@@ -1,7 +1,7 @@
 import {html, LitElement} from "lit"
 import {customElement, query, state} from "lit/decorators.js"
 import {elrsState} from "../utils/state.js"
-import {postWithFeedback} from "../utils/feedback.js"
+import {post, postWithFeedback, showAlert} from "../utils/feedback.js"
 import {autocomplete} from "../utils/autocomplete.js"
 
 @customElement('wifi-panel')
@@ -14,6 +14,8 @@ class WifiPanel extends LitElement {
     @state() accessor selectedValue = '0'
     @state() accessor showLoader = true
     @state() accessor wifiOnInterval
+    @state() accessor wifiStartOnBoot = false
+    @state() accessor savingWifiStartOnBoot = false
     @state() accessor wifiSsid = ''
     @state() accessor wifiPassword = ''
     @state() accessor passwordVisible = false
@@ -26,21 +28,17 @@ class WifiPanel extends LitElement {
     }
 
     createRenderRoot() {
-        this.wifiOnInterval = this._normalizeWifiOnInterval(elrsState.options['wifi-on-interval'])
+        this.wifiOnInterval = elrsState.options['wifi-on-interval'] === undefined ? 60 : elrsState.options['wifi-on-interval']
+        this.wifiStartOnBoot = elrsState.options['wifi-start-on-boot'] === true
         this.wifiSsid = elrsState.options['wifi-ssid'] ?? ''
         this.wifiPassword = elrsState.options['wifi-password'] ?? ''
         return this
     }
 
-    _normalizeWifiOnInterval(value) {
-        if (value === undefined || value === null || value < 0) return undefined
-        return value
-    }
-
     _parseWifiOnInterval(value) {
         if (value === '') return undefined
         const parsed = Number.parseInt(value, 10)
-        return Number.isNaN(parsed) || parsed < 0 ? undefined : parsed
+        return Number.isNaN(parsed) ? undefined : parsed
     }
 
     disconnectedCallback() {
@@ -63,6 +61,18 @@ class WifiPanel extends LitElement {
                 <div class="mui-panel info-bg">
                     ${elrsState.settings.mode !== 'STA' ? 'Currently in Access-Point mode' : 'Currently connected to home network: ' + elrsState.settings.ssid}
                 </div>
+                <!-- FEATURE: IS_TX -->
+                <div class="mui-panel">
+                    <div class="mui-checkbox">
+                        <input id="wifi-start-on-boot" type="checkbox"
+                               ?checked="${this.wifiStartOnBoot}"
+                               ?disabled="${this.savingWifiStartOnBoot}"
+                               @change="${this._setWifiStartOnBoot}">
+                        <label for="wifi-start-on-boot">Start WiFi automatically after reboot</label>
+                    </div>
+                    <p>Saved immediately. Reboot to apply. WiFi connects to the saved home network, or starts the ExpressLRS TX access point if none is saved or the connection fails. WiFi mode stops ELRS RF until you turn this off and reboot.</p>
+                </div>
+                <!-- /FEATURE: IS_TX -->
                 <p>
                     Here you can join a network, and save it as your Home network. When you enable WiFi in range of your
                     Home network, ExpressLRS will automatically connect to it. In Access Point (AP) mode, the network
@@ -88,7 +98,7 @@ class WifiPanel extends LitElement {
                     <br/>
                     <div ?hidden="${this.selectedValue !== '0' && this.selectedValue !== '3'}">
                         <div class="mui-textfield">
-                            <input id="interval" size='3' name='wifi-on-interval' type='number' min="0" placeholder="Disabled"
+                            <input id="interval" size='3' name='wifi-on-interval' type='number' placeholder="Disabled"
                                    @input="${(e) => this.wifiOnInterval = this._parseWifiOnInterval(e.target.value)}"
                                    .value="${this.wifiOnInterval?.toString() ?? ''}"
                             />
@@ -142,6 +152,36 @@ class WifiPanel extends LitElement {
 
     _handleChange(event) {
         this.selectedValue = event.target.value
+    }
+
+    _setWifiStartOnBoot(event) {
+        const enabled = event.target.checked
+        const previous = this.wifiStartOnBoot
+        this.wifiStartOnBoot = enabled
+        this.savingWifiStartOnBoot = true
+        const formData = new FormData()
+        formData.append('wifi-start-on-boot', enabled ? '1' : '0')
+        let handled = false
+
+        post('/wifi-on-boot', formData, {
+            onload: async (xhr) => {
+                handled = true
+                this.savingWifiStartOnBoot = false
+                elrsState.options = {
+                    ...elrsState.options,
+                    'wifi-start-on-boot': enabled,
+                    customised: true
+                }
+                await showAlert('info', 'WiFi startup setting', xhr.responseText)
+            },
+            onerror: async (xhr) => {
+                if (handled) return
+                handled = true
+                this.wifiStartOnBoot = previous
+                this.savingWifiStartOnBoot = false
+                await showAlert('error', 'WiFi startup setting', xhr.responseText || 'Could not save the setting.')
+            }
+        })
     }
 
     _setupNetwork(event) {
@@ -214,7 +254,7 @@ class WifiPanel extends LitElement {
         let changed = false
         const currentNetwork = this.wifiSsid
         const currentPassword = this.wifiPassword
-        changed |= this.wifiOnInterval !== this._normalizeWifiOnInterval(elrsState.options['wifi-on-interval'])
+        changed |= this.wifiOnInterval !== elrsState.options['wifi-on-interval']
         changed |= currentNetwork !== (elrsState.options['wifi-ssid'] ?? '')
         changed |= currentPassword !== (elrsState.options['wifi-password'] ?? '')
         return !!changed

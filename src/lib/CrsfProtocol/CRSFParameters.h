@@ -45,14 +45,14 @@ struct int8Parameter
         struct
         {
             uint8_t value;
-            uint8_t min;
-            uint8_t max;
+            const uint8_t min;
+            const uint8_t max;
         } u;
         struct
         {
             int8_t value;
-            int8_t min;
-            int8_t max;
+            const int8_t min;
+            const int8_t max;
         } s;
     } PACKED properties;
     const char *const units;

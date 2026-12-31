@@ -1,6 +1,7 @@
 #pragma once
 
-#if defined(TARGET_TX) && defined(PLATFORM_ESP32)
+#if defined(TARGET_TX)
+
 
 #include <WiFiUdp.h>
 
